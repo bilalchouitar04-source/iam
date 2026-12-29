@@ -1,0 +1,149 @@
+# policyd-iam example policy
+#
+# This file is declarative: it describes the desired IAM state.
+# Apply with:
+#   iamctl policy validate ./policies/example-policy.yaml
+#   iamctl host add --name web-1 --address 10.0.0.10 --ssh-user root --identity-file ~/.ssh/id_ed25519
+#   iamctl policy import ./policies/example-policy.yaml
+#   iamctl diff --policy demo-policy --host web-1
+#   iamctl apply --policy demo-policy --host web-1 --dry-run
+#   iamctl apply --policy demo-policy --host web-1 --confirm
+#
+# Safety notes:
+# - break_glass_users are never created, modified, or removed by apply and must already exist on target hosts.
+# - sudoers files are written to /etc/sudoers.d/managed-* and validated with visudo -cf before install.
+# - SSH keys are allowlisted by type (ssh-ed25519, ecdsa-sha2-nistp256, rsa-sha2-512) and wire-format verified.
+# - The keys below are example keys; replace them with your own before applying.
+
+meta:
+  name: demo-policy
+  version: "1"
+  description: "Example IAM policy for a small Linux fleet"
+
+# Users that must never be removed/locked out by apply.
+break_glass_users:
+  - ops-admin
+
+groups:
+  - name: ops
+    gid: 2000
+    members: [ops-admin]
+    state: present
+  - name: developers
+    gid: 2001
+    members: [alice]
+    state: present
+  - name: auditors
+    gid: 2002
+    members: [bob]
+    state: present
+
+users:
+  - name: ops-admin
+    uid: 2000
+    primary_group: ops
+    groups: [ops]
+    shell: /bin/bash
+    gecos: "Ops Break Glass"
+    state: present
+    break_glass: true
+    ssh_keys:
+      - name: ops-admin-laptop
+        key_type: ssh_ed25519
+        public_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOE2mVCSc5rjSb4hAB4PO6kdwhKbY2yZgs3rAC+PaX2E ops-admin@example.invalid"
+
+  - name: alice
+    uid: 2001
+    primary_group: developers
+    groups: [developers]
+    shell: /bin/bash
+    gecos: "Alice Developer"
+    state: present
+    break_glass: false
+    ssh_keys:
+      - name: alice-laptop
+        key_type: ssh_ed25519
+        public_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINleN3FwfbTH+iKmJ/6GRd/t7K4KhXLmE76qIvXt5+OL alice@example.invalid"
+
+  - name: bob
+    uid: 2002
+    primary_group: auditors
+    groups: [auditors]
+    shell: /usr/sbin/nologin
+    gecos: "Bob Auditor"
+    state: present
+    break_glass: false
+    ssh_keys: []
+    # Set manage_ssh_keys: true with ssh_keys: [] to enforce removal of all keys from an existing user's authorized_keys.
+    manage_ssh_keys: false
+
+  # Example of a user to be removed when present on host (NOT break-glass).
+  - name: old-contractor
+    uid: 2003
+    primary_group: developers
+    groups: [developers]
+    shell: /usr/sbin/nologin
+    state: absent
+    break_glass: false
+    ssh_keys: []
+
+roles:
+  - name: ops-full
+    groups: [ops]
+    sudo:
+      mode: full
+      allowed_commands: []
+      nopasswd: true
+      runas: root
+
+  - name: dev-limited
+    groups: [developers]
+    sudo:
+      mode: limited
+      allowed_commands:
+        - /usr/bin/systemctl
+        - /usr/bin/journalctl
+      nopasswd: false
+      runas: root
+
+  - name: auditor-none
+    groups: [auditors]
+    sudo:
+      mode: none
+      allowed_commands: []
+      nopasswd: false
+      runas: root
+
+# Role assignments by user name.
+assignments:
+  ops-admin: [ops-full]
+  alice: [dev-limited]
+  bob: [auditor-none]
+
+# Hosts can be managed here for reference/import workflows. The CLI also supports:
+#   iamctl host add --name ... --address ... --ssh-user ... --identity-file ...
+hosts:
+  - name: web-1
+    address: 10.0.0.10
+    port: 22
+    ssh_user: root
+    identity_file: ~/.ssh/id_ed25519
+    labels:
+      env: prod
+      role: web
+  - name: db-1
+    address: 10.0.0.20
+    port: 22
+    ssh_user: root
+    identity_file: ~/.ssh/id_ed25519
+    labels:
+      env: prod
+      role: db
+
+# Optional POSIX ACLs enforced via setfacl (validated, structured arguments).
+acls:
+  - path: /srv/app/shared
+    group: developers
+    perms: rwx
+    default_entry: false
+    recursive: false

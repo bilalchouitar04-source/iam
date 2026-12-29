@@ -1,0 +1,27 @@
+[package]
+name = "iam-gui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "iam-gui"
+path = "src/main.rs"
+
+[dependencies]
+iam-core = { path = "../iam-core" }
+iam-store = { path = "../iam-store" }
+iam-transport = { path = "../iam-transport" }
+iam-audit = { path = "../iam-audit" }
+anyhow.workspace = true
+eframe.workspace = true
+egui.workspace = true
+rfd.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+
